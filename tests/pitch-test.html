@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="UTF-8" /><title>pitch-test</title></head>
+<body>
+<pre id="result">running</pre>
+<script type="module">
+import { processOffline } from "../vendor/soundtouch/processOffline.js";
+
+const PROCESSOR_URL = new URL("../vendor/soundtouch/soundtouch-processor.js", import.meta.url).href;
+
+function sineBuffer(ctx, freq, seconds) {
+  const sr = ctx.sampleRate;
+  const buffer = ctx.createBuffer(2, Math.floor(sr * seconds), sr);
+  for (let c = 0; c < 2; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < data.length; i++) {
+      // envelope curto nas bordas para evitar cliques
+      const env = Math.min(1, i / 2000, (data.length - i) / 2000);
+      data[i] = Math.sin((2 * Math.PI * freq * i) / sr) * 0.5 * env;
+    }
+  }
+  return buffer;
+}
+
+// Frequência dominante por varredura DFT simples no trecho central.
+function dominantFreq(buffer) {
+  const sr = buffer.sampleRate;
+  const data = buffer.getChannelData(0);
+  const start = Math.floor(data.length * 0.35);
+  const len = Math.floor(data.length * 0.3);
+  let bestFreq = 0;
+  let bestMag = -1;
+  for (let f = 80; f <= 1200; f += 2) {
+    let re = 0, im = 0;
+    const w = (2 * Math.PI * f) / sr;
+    for (let i = 0; i < len; i += 2) {
+      re += data[start + i] * Math.cos(w * i);
+      im -= data[start + i] * Math.sin(w * i);
+    }
+    const mag = re * re + im * im;
+    if (mag > bestMag) { bestMag = mag; bestFreq = f; }
+  }
+  return bestFreq;
+}
+
+async function run() {
+  const ctx = new OfflineAudioContext(2, 44100, 44100);
+  const input = sineBuffer(ctx, 440, 2);
+  const cases = [
+    { semitones: 0, expected: 440 },
+    { semitones: 12, expected: 880 },
+    { semitones: -12, expected: 220 },
+    { semitones: 2, expected: 493.88 },
+    { semitones: -5, expected: 329.63 },
+  ];
+  const results = [];
+  for (const c of cases) {
+    const out = await processOffline({
+      input,
+      processorUrl: PROCESSOR_URL,
+      pitch: 1,
+      pitchSemitones: c.semitones,
+      playbackRate: 1,
+    });
+    const freq = dominantFreq(out);
+    results.push({
+      semitones: c.semitones,
+      expectedHz: c.expected,
+      measuredHz: freq,
+      freqErrorPct: Math.round(Math.abs(freq - c.expected) / c.expected * 1000) / 10,
+      inputDuration: input.duration,
+      outputDuration: out.duration,
+      durationKept: Math.abs(out.duration - input.duration) < 0.05,
+      pass: Math.abs(freq - c.expected) / c.expected < 0.03 && Math.abs(out.duration - input.duration) < 0.05,
+    });
+  }
+  const allPass = results.every((r) => r.pass);
+  document.getElementById("result").textContent = JSON.stringify({ allPass, results }, null, 2);
+  document.title = allPass ? "PITCH-TEST-PASS" : "PITCH-TEST-FAIL";
+  window.__done = true;
+}
+
+run().catch((err) => {
+  document.getElementById("result").textContent = "ERROR: " + (err.stack || err.message);
+  document.title = "PITCH-TEST-ERROR";
+  window.__done = true;
+});
+</script>
+</body>
+</html>

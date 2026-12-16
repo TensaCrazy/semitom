@@ -1,0 +1,12 @@
+# Dependências e caches locais (o site não precisa de build)
+node_modules/
+.vercel/
+.DS_Store
+*.log
+
+# Áudios pessoais nunca devem ir para o repositório
+*.mp3
+*.wav
+*.m4a
+*.flac
+*.ogg

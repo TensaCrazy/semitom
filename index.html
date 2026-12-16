@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Semitom — Transpositor Musical</title>
+  <meta name="description" content="Importe uma música e transponha a tonalidade em semitons, para cima ou para baixo, sem alterar a velocidade. Grátis, direto no navegador." />
+  <meta name="theme-color" content="#0b0f14" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="dropOverlay" class="drop-overlay" hidden>
+    <div class="drop-box">
+      <p class="drop-title">Solte a música aqui</p>
+      <p class="drop-sub">MP3, WAV, M4A, OGG, FLAC e outros formatos do seu navegador</p>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">♪</span>
+      <div>
+        <h1>Semitom</h1>
+        <p>Transpositor musical</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="demoBtn" class="btn btn-ghost" type="button">Ouvir exemplo</button>
+      <button id="importBtn" class="btn btn-primary" type="button">Importar música</button>
+      <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.flac,.webm,.opus" multiple hidden />
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="player-card" aria-label="Player">
+      <div class="cover-wrap">
+        <div class="cover" id="cover">
+          <span class="cover-note" aria-hidden="true">♪</span>
+          <canvas id="spectrum" width="320" height="64" aria-hidden="true"></canvas>
+        </div>
+        <div class="track-meta">
+          <h2 id="trackTitle">Nenhuma música carregada</h2>
+          <p id="trackSub">Importe um áudio do seu aparelho ou ouça o exemplo para testar a transposição.</p>
+          <div class="chips">
+            <span class="chip" id="chipFormat">—</span>
+            <span class="chip" id="chipDuration">0:00</span>
+            <span class="chip chip-accent" id="chipShift">Tom original</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="wave-wrap">
+        <canvas id="waveform" tabindex="0" role="slider" aria-label="Posição da música" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+        <div class="time-row">
+          <span id="timeCurrent">0:00</span>
+          <span id="loopLabel" class="loop-label" hidden></span>
+          <span id="timeTotal">0:00</span>
+        </div>
+      </div>
+
+      <div class="transport" role="group" aria-label="Controles de reprodução">
+        <button id="prevBtn" class="icon-btn" type="button" title="Faixa anterior" aria-label="Faixa anterior">⏮</button>
+        <button id="backBtn" class="icon-btn" type="button" title="Voltar 10 segundos" aria-label="Voltar 10 segundos">↺<small>10</small></button>
+        <button id="playBtn" class="play-btn" type="button" title="Tocar (espaço)" aria-label="Tocar">▶</button>
+        <button id="fwdBtn" class="icon-btn" type="button" title="Avançar 10 segundos" aria-label="Avançar 10 segundos">↻<small>10</small></button>
+        <button id="nextBtn" class="icon-btn" type="button" title="Próxima faixa" aria-label="Próxima faixa">⏭</button>
+      </div>
+
+      <div class="sub-controls">
+        <button id="repeatBtn" class="pill-btn" type="button" aria-pressed="false" title="Repetir a música">↻ Repetir</button>
+        <button id="loopABtn" class="pill-btn" type="button" title="Marcar início do trecho (A)">A</button>
+        <button id="loopBBtn" class="pill-btn" type="button" title="Marcar fim do trecho (B) e repetir o trecho">B</button>
+        <button id="loopClearBtn" class="pill-btn" type="button" title="Limpar trecho A–B" hidden>Limpar A–B</button>
+      </div>
+
+      <div class="volume-row">
+        <button id="muteBtn" class="icon-btn small" type="button" title="Silenciar" aria-label="Silenciar">🔊</button>
+        <input id="volumeSlider" type="range" min="0" max="100" value="85" aria-label="Volume" />
+        <span id="volumeLabel" class="volume-label">85%</span>
+      </div>
+    </section>
+
+    <section class="transpose-card" aria-label="Transposição">
+      <div class="transpose-head">
+        <h2>Tonalidade</h2>
+        <span class="tempo-badge" title="A velocidade e a duração não mudam">Velocidade intacta</span>
+      </div>
+
+      <div class="shift-display">
+        <button id="shiftDownBtn" class="shift-btn" type="button" aria-label="Diminuir um semitom">−</button>
+        <div class="shift-value-wrap">
+          <span id="shiftValue" class="shift-value">0</span>
+          <span id="shiftUnit" class="shift-unit">semitons</span>
+          <span id="shiftInterval" class="shift-interval">Tom original</span>
+        </div>
+        <button id="shiftUpBtn" class="shift-btn" type="button" aria-label="Aumentar um semitom">+</button>
+      </div>
+
+      <input id="shiftSlider" type="range" min="-12" max="12" step="1" value="0" aria-label="Semitons" />
+      <div class="slider-ticks" aria-hidden="true">
+        <span>−12</span><span>−6</span><span>0</span><span>+6</span><span>+12</span>
+      </div>
+
+      <div class="shift-quick">
+        <button class="pill-btn" type="button" data-shift="-2">−2</button>
+        <button class="pill-btn" type="button" data-shift="-1">−1</button>
+        <button class="pill-btn" type="button" data-shift="0">Original</button>
+        <button class="pill-btn" type="button" data-shift="1">+1</button>
+        <button class="pill-btn" type="button" data-shift="2">+2</button>
+      </div>
+
+      <div class="key-calc">
+        <label>
+          Tom original
+          <select id="keyFrom"></select>
+        </label>
+        <span class="key-arrow" aria-hidden="true">→</span>
+        <label>
+          Tom desejado
+          <select id="keyTo"></select>
+        </label>
+        <button id="keyApplyBtn" class="btn btn-secondary" type="button">Aplicar</button>
+      </div>
+      <p id="keyResult" class="key-result">Escolha os tons para calcular os semitons automaticamente.</p>
+
+      <details class="fine-tune">
+        <summary>Ajuste fino de afinação</summary>
+        <div class="fine-row">
+          <span>−50</span>
+          <input id="centsSlider" type="range" min="-50" max="50" step="1" value="0" aria-label="Ajuste fino em cents" />
+          <span>+50</span>
+          <strong id="centsLabel">0 cents</strong>
+        </div>
+        <p class="hint">Use quando a gravação está um pouco fora do A440. 100 cents = 1 semitom.</p>
+      </details>
+
+      <button id="exportBtn" class="btn btn-primary btn-block" type="button" disabled>Baixar versão transposta (WAV)</button>
+      <p class="hint">O arquivo gerado mantém a mesma duração e velocidade, só muda a tonalidade.</p>
+    </section>
+
+    <section class="queue-card" aria-label="Lista de músicas">
+      <div class="queue-head">
+        <h2>Suas músicas</h2>
+        <button id="clearQueueBtn" class="btn btn-ghost small" type="button" hidden>Limpar lista</button>
+      </div>
+      <ul id="queueList" class="queue-list"></ul>
+      <p id="queueEmpty" class="queue-empty">Nenhuma música ainda. Toque em “Importar música” ou arraste arquivos para cá.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p><strong>Privacidade:</strong> seu áudio nunca sai do aparelho. Todo o processamento acontece no seu navegador.</p>
+    <p class="shortcuts">Atalhos: <kbd>Espaço</kbd> tocar/pausar · <kbd>←</kbd><kbd>→</kbd> ±10s · <kbd>[</kbd><kbd>]</kbd> semitons · <kbd>M</kbd> silenciar</p>
+  </footer>
+
+  <div id="mobileBar" class="mobile-bar" hidden>
+    <button id="mobilePlayBtn" class="play-btn small-play" type="button" aria-label="Tocar ou pausar">▶</button>
+    <div class="mobile-bar-info">
+      <span id="mobileTitle">—</span>
+      <span id="mobileShift">0 semitons</span>
+    </div>
+    <button id="mobileDownBtn" class="shift-btn mini" type="button" aria-label="Diminuir um semitom">−</button>
+    <button id="mobileUpBtn" class="shift-btn mini" type="button" aria-label="Aumentar um semitom">+</button>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
